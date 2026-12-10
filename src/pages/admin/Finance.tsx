@@ -103,7 +103,11 @@ export function FinancePage() {
                   className="btn small primary"
                   type="button"
                   onClick={() =>
-                    askConfirm('Verify this entry', 'Confirm you are the second reviewer and the evidence matches the amount.', () => {
+                    askConfirm(
+                      'Verify this entry',
+                      row.dealId && row.type === 'Expense'
+                        ? 'Confirm you are the second reviewer and the refund has left the account. It comes off the receipts on the reservation.'
+                        : 'Confirm you are the second reviewer and the evidence matches the amount.', () => {
                       const error = verifyMoney(row.id)
                       saved(error, notify, 'Entry verified')
                     })
@@ -115,7 +119,7 @@ export function FinancePage() {
                   className="btn small danger"
                   type="button"
                   onClick={() =>
-                    askConfirm('Reject this entry', 'The amount will not be added to a deal.', () => {
+                    askConfirm('Reject this entry', row.dealId && row.type === 'Expense' ? 'The refund is not posted. The receipts on the reservation stay as they are.' : 'The amount will not be added to a deal.', () => {
                       const error = rejectMoney(row.id)
                       saved(error, notify, 'Entry rejected')
                     })

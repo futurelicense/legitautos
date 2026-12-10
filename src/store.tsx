@@ -6,6 +6,13 @@ import {
   captureInquiry,
   mutateApprovePrice,
   mutateCancelDeal,
+  mutateConsignor,
+  mutateInstagramAddon,
+  mutatePostApprove,
+  mutatePostDraft,
+  mutatePostPosted,
+  mutatePostWithdraw,
+  mutateRescheduleTask,
   mutateDeal,
   mutateDeliver,
   mutateIssueInvoice,
@@ -15,6 +22,7 @@ import {
   mutatePayment,
   mutatePublish,
   mutateRecord,
+  mutateRefund,
   mutateReject,
   mutateReviseDeal,
   mutateRunRules,
@@ -26,48 +34,66 @@ import {
   mutateVehicle,
   mutateVerify,
   type LeadInput,
+  type TaskInput,
   type VehicleInput,
 } from './lib/mutations.ts'
 import { isPublic } from './lib/selectors.ts'
 import { createSeed, USERS } from './lib/seed.ts'
-import type { DB, MoneyType, RecordBucket, Session } from './lib/types.ts'
+import type { Consignor, DB, MoneyType, RecordBucket, Session } from './lib/types.ts'
 
 const DB_KEY = 'legit-autoos-app-v1'
 const SESSION_KEY = 'legit-autoos-session-v1'
 const COMPARE_KEY = 'legit-autoos-compare'
+/** About 120 bytes an entry, so the full log stays well inside the browser's storage quota. */
+const AUDIT_LIMIT = 2000
 
 type Toast = { id: string; text: string; tone: 'ok' | 'error' }
 type ConfirmState = { title: string; body: string; onYes: () => void }
 
-function loadDb(): DB {
+/** Parse and migrate a stored workspace. Returns null when there is nothing usable. */
+function parseDb(raw: string | null): DB | null {
   try {
-    const raw = localStorage.getItem(DB_KEY)
     if (raw) {
-      const parsed = JSON.parse(raw) as { version?: number; vehicles?: unknown; settings?: unknown; invoices?: DB['invoices'] }
-      if ((parsed.version === 4 || parsed.version === 5) && Array.isArray(parsed.vehicles) && parsed.settings) {
+      const parsed = JSON.parse(raw) as { version?: number; vehicles?: unknown; settings?: unknown }
+      if ((parsed.version === 4 || parsed.version === 5 || parsed.version === 6) && Array.isArray(parsed.vehicles) && parsed.settings) {
         const next = parsed as DB
         if (!Array.isArray(next.invoices)) next.invoices = []
+        if (!Array.isArray(next.consignors)) next.consignors = []
+        if (!Array.isArray(next.posts)) next.posts = []
+        if (!next.settings.addons) next.settings.addons = { instagram: false, instagramHandle: '' }
         if (next.settings?.business === 'Legit Luxury Naija Cars') next.settings.business = 'Legit Luxury NaijaCars'
-        next.version = 5
+        next.version = 6
         return next
       }
     }
   } catch {
-    /* replace with a fresh sample workspace */
+    /* unreadable: the caller decides what to fall back to */
   }
+  return null
+}
+
+function loadDb(): DB {
+  const stored = parseDb(localStorage.getItem(DB_KEY))
+  if (stored) return stored
   const fresh = createSeed()
   localStorage.setItem(DB_KEY, JSON.stringify(fresh))
   return fresh
 }
 
-function loadSession(): Session | null {
+/** The display name follows the linked staff record, so a rename in People carries into the sign-in. */
+function sessionFor(user: (typeof USERS)[number], db: DB): Session {
+  const staff = user.staffId ? db.staff.find((person) => person.id === user.staffId) : undefined
+  return { id: user.id, name: staff?.name ?? user.name, email: user.email, role: user.role, staffId: user.staffId }
+}
+
+function loadSession(db: DB): Session | null {
   try {
     const raw = localStorage.getItem(SESSION_KEY)
     if (!raw) return null
     const parsed = JSON.parse(raw) as Session
     const user = USERS.find((item) => item.id === parsed.id)
     if (!user) return null
-    return { id: user.id, name: user.name, email: user.email, role: user.role, staffId: user.staffId }
+    return sessionFor(user, db)
   } catch {
     return null
   }
@@ -85,7 +111,7 @@ function loadCompare(): string[] {
 
 export function AppProvider({ children }: { children: ReactNode }) {
   const [db, setDb] = useState<DB>(loadDb)
-  const [session, setSession] = useState<Session | null>(loadSession)
+  const [session, setSession] = useState<Session | null>(() => loadSession(db))
   const [toast, setToast] = useState<Toast | null>(null)
   const [confirm, setConfirm] = useState<ConfirmState | null>(null)
   const [compareIds, setCompareIds] = useState<string[]>(loadCompare)
@@ -116,7 +142,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!session?.staffId) return
     const staff = db.staff.find((person) => person.id === session.staffId)
-    if (staff && staff.status === 'Active') return
+    if (staff && staff.status === 'Active') {
+      if (staff.name !== session.name) {
+        const renamed = { ...session, name: staff.name }
+        localStorage.setItem(SESSION_KEY, JSON.stringify(renamed))
+        setSession(renamed)
+      }
+      return
+    }
     localStorage.removeItem(SESSION_KEY)
     setSession(null)
     setToast({ id: uid('N'), text: 'This account is deactivated.', tone: 'error' })
@@ -131,6 +164,27 @@ export function AppProvider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener('keydown', onKey)
   }, [confirm])
 
+  // Keep every open tab on the same workspace: another tab's save arrives here instead of being overwritten.
+  useEffect(() => {
+    function onStorage(event: StorageEvent) {
+      if (event.storageArea !== localStorage) return
+      if (event.key === DB_KEY) {
+        const next = parseDb(event.newValue)
+        if (!next) return
+        dbRef.current = next
+        setDb(next)
+      }
+      if (event.key === SESSION_KEY) setSession(loadSession(dbRef.current))
+    }
+    window.addEventListener('storage', onStorage)
+    return () => window.removeEventListener('storage', onStorage)
+  }, [])
+
+  /** The newest saved workspace, in case another tab wrote after this one last rendered. */
+  function latest() {
+    return parseDb(localStorage.getItem(DB_KEY)) ?? dbRef.current
+  }
+
   function notify(text: string, tone: 'ok' | 'error' = 'ok') {
     setToast({ id: uid('N'), text, tone })
   }
@@ -142,7 +196,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   function apply(run: (draft: DB, actor: Session) => { ok: true; audit: string } | { ok: false; error: string }) {
     const actor = sessionRef.current
     if (!actor) return 'Sign in to continue.'
-    const next = structuredClone(dbRef.current)
+    const next = structuredClone(latest())
     const result = run(next, actor)
     if (!result.ok) return result.error
     next.audit.unshift({
@@ -151,7 +205,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       action: result.audit,
       actor: actor.name,
     })
-    next.audit = next.audit.slice(0, 100)
+    next.audit = next.audit.slice(0, AUDIT_LIMIT)
     dbRef.current = next
     localStorage.setItem(DB_KEY, JSON.stringify(next))
     setDb(next)
@@ -165,7 +219,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       const staff = dbRef.current.staff.find((person) => person.id === user.staffId)
       if (!staff || staff.status !== 'Active') return 'This account is deactivated.'
     }
-    const next = { id: user.id, name: user.name, email: user.email, role: user.role, staffId: user.staffId }
+    const next = sessionFor(user, dbRef.current)
     localStorage.setItem(SESSION_KEY, JSON.stringify(next))
     setSession(next)
     return null
@@ -213,6 +267,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
   function submitPayment(dealId: string, input: { amount: number; ref: string }) {
     return apply((draft, actor) => mutatePayment(draft, actor, dealId, input))
   }
+  function submitRefund(dealId: string, input: { amount: number; ref: string }) {
+    return apply((draft, actor) => mutateRefund(draft, actor, dealId, input))
+  }
   function verifyMoney(id: string) {
     return apply((draft, actor) => mutateVerify(draft, actor, id))
   }
@@ -237,8 +294,38 @@ export function AppProvider({ children }: { children: ReactNode }) {
   function saveStaff(input: { name: string; role: string; status: 'Active' | 'Inactive'; target: number; email: string }, id?: string) {
     return apply((draft, actor) => mutateStaff(draft, actor, input, id))
   }
-  function saveTask(input: { title: string; owner: string; due: string }) {
+  function saveTask(input: TaskInput) {
     return apply((draft, actor) => mutateTask(draft, actor, input))
+  }
+  function rescheduleTask(id: string, due: string, time: string) {
+    return apply((draft, actor) => mutateRescheduleTask(draft, actor, id, due, time))
+  }
+  /** Record that reminder alerts have fired. Not an audited business action, so it skips the audit log. */
+  function markAlerted(ids: string[]) {
+    if (ids.length === 0) return
+    const next = structuredClone(latest())
+    for (const task of next.tasks) if (ids.includes(task.id)) task.alerted = true
+    dbRef.current = next
+    localStorage.setItem(DB_KEY, JSON.stringify(next))
+    setDb(next)
+  }
+  function saveConsignor(input: Omit<Consignor, 'id'>, id?: string) {
+    return apply((draft, actor) => mutateConsignor(draft, actor, input, id))
+  }
+  function setInstagramAddon(enabled: boolean, handle: string) {
+    return apply((draft, actor) => mutateInstagramAddon(draft, actor, enabled, handle))
+  }
+  function savePost(input: { vehicleId: string; caption: string }, id?: string) {
+    return apply((draft, actor) => mutatePostDraft(draft, actor, input, id))
+  }
+  function approvePost(id: string) {
+    return apply((draft, actor) => mutatePostApprove(draft, actor, id))
+  }
+  function markPosted(id: string, link: string) {
+    return apply((draft, actor) => mutatePostPosted(draft, actor, id, link))
+  }
+  function withdrawPost(id: string) {
+    return apply((draft, actor) => mutatePostWithdraw(draft, actor, id))
   }
   function toggleTask(id: string) {
     return apply((draft, actor) => mutateToggleTask(draft, actor, id))
@@ -257,7 +344,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }
 
   function inquiry(input: { name: string; contact: string; note: string; vehicleId: string; kind: string }) {
-    const next = structuredClone(dbRef.current)
+    const next = structuredClone(latest())
     const result = captureInquiry(next, input)
     if (!result.ok) return result.error
     next.audit.unshift({
@@ -266,7 +353,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       action: result.audit,
       actor: sessionRef.current?.name ?? 'Marketplace',
     })
-    next.audit = next.audit.slice(0, 100)
+    next.audit = next.audit.slice(0, AUDIT_LIMIT)
     dbRef.current = next
     localStorage.setItem(DB_KEY, JSON.stringify(next))
     setDb(next)
@@ -318,6 +405,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     createDeal,
     reviseDeal,
     submitPayment,
+    submitRefund,
     verifyMoney,
     rejectMoney,
     deliverDeal,
@@ -327,6 +415,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
     saveMoney,
     saveStaff,
     saveTask,
+    rescheduleTask,
+    markAlerted,
+    saveConsignor,
+    setInstagramAddon,
+    savePost,
+    approvePost,
+    markPosted,
+    withdrawPost,
     toggleTask,
     toggleRule,
     runRules,
@@ -396,6 +492,7 @@ type AppContextValue = {
   createDeal: (input: { leadId: string; vehicleId: string; amount: number }) => string | null
   reviseDeal: (id: string, amount: number) => string | null
   submitPayment: (dealId: string, input: { amount: number; ref: string }) => string | null
+  submitRefund: (dealId: string, input: { amount: number; ref: string }) => string | null
   verifyMoney: (id: string) => string | null
   rejectMoney: (id: string) => string | null
   deliverDeal: (id: string) => string | null
@@ -404,7 +501,15 @@ type AppContextValue = {
   voidInvoice: (id: string) => string | null
   saveMoney: (input: { type: MoneyType; category: string; amount: number; ref: string }) => string | null
   saveStaff: (input: { name: string; role: string; status: 'Active' | 'Inactive'; target: number; email: string }, id?: string) => string | null
-  saveTask: (input: { title: string; owner: string; due: string }) => string | null
+  saveTask: (input: TaskInput) => string | null
+  rescheduleTask: (id: string, due: string, time: string) => string | null
+  markAlerted: (ids: string[]) => void
+  saveConsignor: (input: Omit<Consignor, 'id'>, id?: string) => string | null
+  setInstagramAddon: (enabled: boolean, handle: string) => string | null
+  savePost: (input: { vehicleId: string; caption: string }, id?: string) => string | null
+  approvePost: (id: string) => string | null
+  markPosted: (id: string, link: string) => string | null
+  withdrawPost: (id: string) => string | null
   toggleTask: (id: string) => string | null
   toggleRule: (id: string) => string | null
   runRules: () => string | null
