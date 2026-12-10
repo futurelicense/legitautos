@@ -1,9 +1,12 @@
-import { type FormEvent } from 'react'
+import { useState, type FormEvent } from 'react'
+import { Link } from 'react-router-dom'
 import { PageHead, saved } from '../../components/ui.tsx'
 import { useApp } from '../../store.tsx'
 
 export function SettingsPage() {
-  const { db, saveSettings, resetDemo, notify, askConfirm } = useApp()
+  const { db, saveSettings, setInstagramAddon, resetDemo, notify, askConfirm } = useApp()
+  const addons = db.settings.addons
+  const [allAudit, setAllAudit] = useState(false)
 
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -48,11 +51,45 @@ export function SettingsPage() {
           >
             Reset sample data
           </button>
+          <h2 style={{ marginTop: 28 }}>Add-ons</h2>
+          <form
+            key={`${addons.instagram}-${addons.instagramHandle}`}
+            onSubmit={(event: FormEvent<HTMLFormElement>) => {
+              event.preventDefault()
+              const data = new FormData(event.currentTarget)
+              const enabled = data.get('instagram') === 'on'
+              const error = setInstagramAddon(enabled, String(data.get('handle') ?? ''))
+              saved(error, notify, enabled ? 'Instagram add-on on' : 'Instagram add-on off')
+            }}
+          >
+            <label className="check">
+              <input type="checkbox" name="instagram" defaultChecked={addons.instagram} /> Instagram publishing
+            </label>
+            <p className="muted">
+              Prepare Instagram posts from public listings, with CEO approval before anything goes out. Adds an Instagram page for the CEO and
+              Operations. {addons.instagram && <Link to="/app/social">Open Instagram</Link>}
+            </p>
+            <div className="form-grid">
+              <label className="field">
+                <span>Instagram handle</span>
+                <input name="handle" defaultValue={addons.instagramHandle} placeholder="legitluxurycars" />
+              </label>
+            </div>
+            <button className="btn" type="submit">
+              Save add-ons
+            </button>
+          </form>
         </section>
         <section className="card">
           <h2>Audit activity</h2>
           {db.audit.length === 0 && <p className="muted">No audit entries yet.</p>}
-          {db.audit.slice(0, 20).map((entry) => (
+          {db.audit.length > 0 && (
+            <p className="muted">
+              {db.audit.length.toLocaleString('en-NG')} {db.audit.length === 1 ? 'entry' : 'entries'} kept in this browser, newest first. The
+              log holds the latest 2,000.
+            </p>
+          )}
+          {(allAudit ? db.audit : db.audit.slice(0, 50)).map((entry) => (
             <div className="rowline" key={entry.id}>
               <span>
                 {entry.action}
@@ -61,6 +98,11 @@ export function SettingsPage() {
               <small className="muted">{entry.time}</small>
             </div>
           ))}
+          {db.audit.length > 50 && (
+            <button className="btn small" type="button" style={{ marginTop: 12 }} onClick={() => setAllAudit(!allAudit)}>
+              {allAudit ? 'Show the latest 50' : `Show all ${db.audit.length.toLocaleString('en-NG')}`}
+            </button>
+          )}
         </section>
       </div>
     </>

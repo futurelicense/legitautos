@@ -8,7 +8,7 @@ export function useTitle(title: string) {
 
 export function Badge({ value, tone }: { value: string; tone?: 'warn' | 'muted' | 'good' }) {
   const muted = /Inactive|Sold|Lost|Closed|Delivered|Rejected|Withdrawn|Done|Cancelled|Expired|Hidden|Void/.test(value)
-  const warn = /Pending|Reserved|Inspection|Open|New|Overdue|Hold|Draft|Ready|Contacted|Qualified|Negotiation/.test(value)
+  const warn = /Pending|Reserved|Inspection|Open|New|Overdue|Due now|Approved|Hold|Draft|Ready|Contacted|Qualified|Negotiation/.test(value)
   const resolved = tone ?? (muted ? 'muted' : warn ? 'warn' : 'good')
   return <span className={`badge ${resolved}`}>{value}</span>
 }
@@ -113,4 +113,11 @@ export function saved(error: string | null, notify: (text: string, tone?: 'ok' |
   }
   notify(message)
   return true
+}
+
+/** Shows contact text, with the phone number (if any) as a tap-to-call link. */
+export function ContactLink({ value }: { value: string }) {
+  const phone = value.match(/\+?\d[\d\s-]{6,}\d/)?.[0]
+  if (!phone) return <span>{value}</span>
+  return <a href={`tel:${phone.replace(/[\s-]/g, '')}`}>{value}</a>
 }

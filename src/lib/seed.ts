@@ -15,8 +15,19 @@ export function personName(id: string) {
 export function createSeed(): DB {
   const today = todayISO()
   return {
-    version: 5,
-    settings: { business: 'Legit Luxury NaijaCars', threshold: 60 },
+    version: 6,
+    settings: {
+      business: 'Legit Luxury NaijaCars',
+      threshold: 60,
+      addons: { instagram: false, instagramHandle: '' },
+    },
+    // Sample consignors from the client discussion. Names and car counts are illustrative until confirmed.
+    consignors: [
+      { id: 'CS-UNI', name: 'Unique', kind: 'Business', phone: '', note: 'Sample profile. Confirm the name and vehicles before go-live.', status: 'Active' },
+      { id: 'CS-PRI', name: 'Princess', kind: 'Individual', phone: '', note: 'Sample profile. Confirm the name and vehicles before go-live.', status: 'Active' },
+      { id: 'CS-DEB', name: 'Debbie', kind: 'Individual', phone: '', note: 'Sample profile. Confirm the name and vehicles before go-live.', status: 'Active' },
+    ],
+    posts: [],
     vehicles: [
       {
         id: 'V-001',
@@ -98,6 +109,7 @@ export function createSeed(): DB {
         price: koboFromNaira(89_500_000),
         status: 'Available',
         owner: 'Consignment',
+        consignorId: 'CS-UNI',
         acquiredOn: addDays(today, -84),
         availableOn: addDays(today, -84),
         ageFrom: 'availability',
@@ -190,7 +202,8 @@ export function createSeed(): DB {
         cost: 0,
         price: koboFromNaira(268_000_000),
         status: 'Available',
-        owner: 'Company',
+        owner: 'Consignment',
+        consignorId: 'CS-UNI',
         acquiredOn: '2026-10-15',
         availableOn: '2026-10-15',
         ageFrom: 'availability',
@@ -214,7 +227,8 @@ export function createSeed(): DB {
         cost: 0,
         price: koboFromNaira(65_000_000),
         status: 'Available',
-        owner: 'Company',
+        owner: 'Consignment',
+        consignorId: 'CS-PRI',
         acquiredOn: '2026-08-24',
         availableOn: '2026-08-24',
         ageFrom: 'availability',
@@ -238,7 +252,8 @@ export function createSeed(): DB {
         cost: 0,
         price: koboFromNaira(59_000_000),
         status: 'Available',
-        owner: 'Company',
+        owner: 'Consignment',
+        consignorId: 'CS-DEB',
         acquiredOn: '2026-08-14',
         availableOn: '2026-08-14',
         ageFrom: 'availability',
@@ -286,7 +301,8 @@ export function createSeed(): DB {
         cost: 0,
         price: 0,
         status: 'Available',
-        owner: 'Company',
+        owner: 'Consignment',
+        consignorId: 'CS-DEB',
         acquiredOn: '2026-11-18',
         availableOn: '2026-11-18',
         ageFrom: 'availability',
@@ -422,6 +438,7 @@ export function createSeed(): DB {
       { id: 'T-001', title: 'Follow up with Grace Okafor', owner: 'David', due: addDays(today, -1), status: 'Open', key: 'lead-L-002' },
       { id: 'T-002', title: 'Review pricing: Mercedes-Benz GLE 450', owner: 'Chidi', due: today, status: 'Open', key: 'aging-V-002' },
       { id: 'T-003', title: 'Confirm inspection slot for Tunde Adeyemi', owner: 'Amaka', due: today, status: 'Open', key: 'lead-L-001' },
+      { id: 'T-004', title: 'Call the driver about the Lagos–Abuja delivery', owner: 'CEO', due: addDays(today, 1), time: '04:00', contact: 'Driver (add phone number)', status: 'Open' },
     ],
     rules: [
       { id: 'R-001', name: 'Overdue lead follow-up', trigger: 'Lead due date has passed and the lead is still open', enabled: true },

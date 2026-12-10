@@ -16,6 +16,7 @@ export type PageId =
   | 'marketing'
   | 'reports'
   | 'agent'
+  | 'social'
   | 'settings'
 
 export const MANUAL_STATUSES = ['Draft', 'Inspection', 'Ready', 'Available', 'Hold', 'Withdrawn'] as const
@@ -78,7 +79,18 @@ export type Vehicle = {
   priceApproved: boolean
   summary: string
   commissionNote: string
+  /** The person or business that placed a consignment car in custody. Empty for company stock. */
+  consignorId?: string
   image?: string
+}
+
+export type Consignor = {
+  id: string
+  name: string
+  kind: 'Individual' | 'Business'
+  phone: string
+  note: string
+  status: 'Active' | 'Inactive'
 }
 
 export type Lead = {
@@ -145,6 +157,27 @@ export type Task = {
   due: string
   status: TaskStatus
   key?: string
+  /** Optional time of day (HH:MM, Lagos time). A task with a time is a reminder and raises an alert. */
+  time?: string
+  /** Who to call or contact, e.g. "Driver Musa 0803 000 0000". */
+  contact?: string
+  /** Set once the alert for the current date and time has fired. */
+  alerted?: boolean
+}
+
+export const POST_STATUSES = ['Draft', 'Approved', 'Posted', 'Withdrawn'] as const
+export type PostStatus = (typeof POST_STATUSES)[number]
+
+export type SocialPost = {
+  id: string
+  vehicleId: string
+  caption: string
+  status: PostStatus
+  createdBy: string
+  createdOn: string
+  approvedBy: string
+  postedOn: string
+  link: string
 }
 
 export type Rule = {
@@ -201,11 +234,17 @@ export type ChatMessage = {
 export type Settings = {
   business: string
   threshold: number
+  addons: {
+    instagram: boolean
+    instagramHandle: string
+  }
 }
 
 export type DB = {
-  version: 5
+  version: 6
   vehicles: Vehicle[]
+  consignors: Consignor[]
+  posts: SocialPost[]
   leads: Lead[]
   deals: Deal[]
   invoices: Invoice[]

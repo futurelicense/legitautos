@@ -1,4 +1,4 @@
-import { money, moneyCompact, prettyDate, stockAge } from './format.ts'
+import { clockLabel, money, moneyCompact, prettyDate, stockAge } from './format.ts'
 import { balanceDue, vehicleName } from './selectors.ts'
 import type { DB, Session, Task } from './types.ts'
 
@@ -150,7 +150,7 @@ function taskAction(task: Task, today: string): DeskAction {
     id: `task-${task.id}`,
     title: task.title,
     verb: task.title,
-    detail: `${task.owner} · due ${prettyDate(task.due)}`,
+    detail: `${task.owner} · due ${prettyDate(task.due)}${task.time ? ` at ${clockLabel(task.time)}` : ''}${task.contact ? ` · ${task.contact}` : ''}`,
     meta: task.due < today ? 'Overdue' : 'Today',
     tone: task.due < today ? 'now' : 'soon',
     href: `/app/tasks?task=${task.id}`,

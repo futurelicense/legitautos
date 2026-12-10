@@ -1,4 +1,4 @@
-import { stockAge, todayISO } from './format.ts'
+import { lagosNow, stockAge, todayISO } from './format.ts'
 import type { DB, Deal, Lead, Session, Task, Vehicle } from './types.ts'
 
 export function isPublic(vehicle: Vehicle) {
@@ -7,6 +7,11 @@ export function isPublic(vehicle: Vehicle) {
 
 export function publicVehicles(db: DB) {
   return db.vehicles.filter(isPublic)
+}
+
+export function ownerLabel(db: DB, vehicle: Vehicle) {
+  if (vehicle.owner === 'Company') return 'Company stock'
+  return db.consignors.find((item) => item.id === vehicle.consignorId)?.name ?? 'Consignment, owner not set'
 }
 
 export function vehicleName(db: DB, id: string) {
@@ -20,6 +25,12 @@ export function leadName(db: DB, id: string) {
 export function pendingInflow(db: DB, dealId: string) {
   return db.money
     .filter((row) => row.dealId === dealId && row.type === 'Inflow' && row.status === 'Pending')
+    .reduce((sum, row) => sum + row.amount, 0)
+}
+
+export function pendingRefund(db: DB, dealId: string) {
+  return db.money
+    .filter((row) => row.dealId === dealId && row.type === 'Expense' && row.status === 'Pending')
     .reduce((sum, row) => sum + row.amount, 0)
 }
 
@@ -87,5 +98,13 @@ export function openLeadCount(leads: Lead[]) {
 
 export function taskLabel(task: Task, today = todayISO()) {
   if (task.status === 'Open' && task.due < today) return 'Overdue'
+  if (task.status === 'Open' && task.time && task.due === today && `${task.due}T${task.time}` <= lagosNow().stamp) return 'Due now'
   return task.status
+}
+
+/** Reminders that belong to this person and whose date and time have arrived, and have not alerted yet. */
+export function dueReminders(db: DB, session: Session, stamp = lagosNow().stamp) {
+  return db.tasks.filter(
+    (task) => task.owner === session.name && task.status === 'Open' && task.time && !task.alerted && `${task.due}T${task.time}` <= stamp,
+  )
 }
