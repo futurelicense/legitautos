@@ -4,8 +4,7 @@ import { BarList, Lens, LensGrid, StackBar } from '../../components/Insight.tsx'
 import { Badge, DataTable, Field, Modal, PageHead, saved } from '../../components/ui.tsx'
 import { can } from '../../lib/access.ts'
 import { hay, koboFromNaira, money, moneyCompact, prettyDate } from '../../lib/format.ts'
-import { verifiedCash } from '../../lib/selectors.ts'
-import { personName } from '../../lib/seed.ts'
+import { userName, verifiedCash } from '../../lib/selectors.ts'
 import type { MoneyType } from '../../lib/types.ts'
 import { useApp } from '../../store.tsx'
 
@@ -86,10 +85,10 @@ export function FinancePage() {
             row.type,
             row.category,
             money(row.amount),
-            personName(row.createdBy),
+            userName(db, row.createdBy),
             <span key={row.id}>
               <Badge value={row.status} />
-              {row.reviewedBy && <div className="muted">{personName(row.reviewedBy)}</div>}
+              {row.reviewedBy && <div className="muted">{userName(db, row.reviewedBy)}</div>}
             </span>,
             row.status === 'Verified' ? (
               'Posted'

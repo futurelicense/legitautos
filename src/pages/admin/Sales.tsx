@@ -87,13 +87,21 @@ export function SalesPage() {
         headers={['Deal', 'Customer', 'Vehicle', 'Agreed', 'Verified', 'Awaiting review', 'Remaining', 'Status', 'Action']}
         rows={deals.map((deal) => {
           const waiting = pendingInflow(db, deal.id)
+          const refunding = pendingRefund(db, deal.id)
           return [
             deal.id,
             leadName(db, deal.leadId),
             vehicleName(db, deal.vehicleId),
             money(deal.amount),
             money(deal.paid),
-            money(waiting),
+            refunding > 0 ? (
+              <span key="waiting">
+                {money(waiting)}
+                <div className="muted">Refund {money(refunding)}</div>
+              </span>
+            ) : (
+              money(waiting)
+            ),
             money(balanceDue(db, deal)),
             <Badge key={deal.id} value={deal.status} />,
             <div className="actions" key="a">
