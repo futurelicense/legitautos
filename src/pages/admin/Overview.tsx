@@ -5,7 +5,7 @@ import { can, canSee } from '../../lib/access.ts'
 import { deskActions } from '../../lib/desk.ts'
 import { greeting, modelYear, money, moneyCompact, stockAge, todayISO } from '../../lib/format.ts'
 import { askingSum, tally } from '../../lib/picture.ts'
-import { openLeadCount, vehicleName, verifiedCash, visibleLeads, visibleTasks } from '../../lib/selectors.ts'
+import { openLeadCount, ownerLabel, vehicleName, verifiedCash, visibleLeads, visibleTasks } from '../../lib/selectors.ts'
 import { PIPELINE_STAGES, type LeadStage } from '../../lib/types.ts'
 import { useApp } from '../../store.tsx'
 
@@ -205,7 +205,7 @@ export function OverviewPage() {
                 </div>
                 <div>
                   <dt>Holding</dt>
-                  <dd>{selectedCar.owner}</dd>
+                  <dd>{ownerLabel(db, selectedCar)}</dd>
                 </div>
                 <div>
                   <dt>Catalogue</dt>

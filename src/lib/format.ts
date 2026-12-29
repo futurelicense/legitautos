@@ -36,6 +36,22 @@ export function todayISO() {
   return new Date().toLocaleDateString('en-CA', { timeZone: 'Africa/Lagos' })
 }
 
+/** The current Lagos date and time, optionally shifted by some minutes. Lagos has no daylight saving. */
+export function lagosNow(plusMinutes = 0) {
+  const at = new Date(Date.now() + plusMinutes * 60_000)
+  const date = at.toLocaleDateString('en-CA', { timeZone: 'Africa/Lagos' })
+  const time = at.toLocaleTimeString('en-GB', { timeZone: 'Africa/Lagos', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+  return { date, time, stamp: `${date}T${time}` }
+}
+
+/** "04:00" → "4:00 am", so an early-morning reminder cannot be misread as 4 pm. */
+export function clockLabel(time: string) {
+  const [hour = 0, minute = 0] = time.split(':').map(Number)
+  const suffix = hour < 12 ? 'am' : 'pm'
+  const twelve = hour % 12 === 0 ? 12 : hour % 12
+  return `${twelve}:${String(minute).padStart(2, '0')} ${suffix}`
+}
+
 export function addDays(iso: string, days: number) {
   const [year, month, day] = iso.split('-').map(Number)
   const date = new Date(Date.UTC(year ?? 1970, (month ?? 1) - 1, day ?? 1))

@@ -16,6 +16,7 @@ const ACCESS: Record<PageId, Role[]> = {
   marketing: ['CEO'],
   reports: ['CEO', 'Finance'],
   agent: ['CEO'],
+  social: ['CEO', 'Operations'],
   settings: ['CEO'],
 }
 
@@ -35,12 +36,13 @@ export const PAGE_LABEL: Record<PageId, string> = {
   marketing: 'Marketing',
   reports: 'Business intelligence',
   agent: 'Legit AI',
+  social: 'Instagram',
   settings: 'Settings',
 }
 
 const GROUPS: { group: string; ids: PageId[] }[] = [
   { group: 'Workspace', ids: ['overview', 'inventory', 'procurement', 'crm', 'sales', 'invoices'] },
-  { group: 'Business', ids: ['finance', 'people', 'tasks', 'automations', 'documents', 'partners', 'marketing'] },
+  { group: 'Business', ids: ['finance', 'people', 'tasks', 'automations', 'documents', 'partners', 'marketing', 'social'] },
   { group: 'Intelligence', ids: ['reports', 'agent', 'settings'] },
 ]
 
@@ -63,6 +65,9 @@ export type Ability =
   | 'settings.write'
   | 'ops.records'
   | 'marketing.write'
+  | 'consignor.write'
+  | 'social.draft'
+  | 'social.approve'
 
 const ABILITY: Record<Ability, Role[]> = {
   'vehicle.write': ['CEO', 'Operations'],
@@ -83,6 +88,9 @@ const ABILITY: Record<Ability, Role[]> = {
   'settings.write': ['CEO'],
   'ops.records': ['CEO', 'Operations'],
   'marketing.write': ['CEO'],
+  'consignor.write': ['CEO', 'Operations'],
+  'social.draft': ['CEO', 'Operations'],
+  'social.approve': ['CEO'],
 }
 
 export function canSee(role: Role, page: PageId) {
@@ -93,9 +101,10 @@ export function can(role: Role, ability: Ability) {
   return ABILITY[ability].includes(role)
 }
 
-export function navigation(role: Role) {
+/** Pages that belong to an add-on are hidden until the add-on is switched on. */
+export function navigation(role: Role, addons: { instagram: boolean } = { instagram: false }) {
   return GROUPS.map((group) => ({
     group: group.group,
-    items: group.ids.filter((id) => canSee(role, id)).map((id) => ({ id, label: PAGE_LABEL[id] })),
+    items: group.ids.filter((id) => canSee(role, id) && (id !== 'social' || addons.instagram)).map((id) => ({ id, label: PAGE_LABEL[id] })),
   })).filter((group) => group.items.length > 0)
 }

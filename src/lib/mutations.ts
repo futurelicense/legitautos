@@ -1,9 +1,10 @@
 import { can } from './access.ts'
 import { contactKey, isIsoDate, stockAge, todayISO, uid } from './format.ts'
-import { balanceDue, pendingInflow } from './selectors.ts'
+import { balanceDue, pendingInflow, pendingRefund } from './selectors.ts'
 import { USERS } from './seed.ts'
 import type {
   Campaign,
+  Consignor,
   DB,
   Doc,
   Lead,
@@ -40,6 +41,7 @@ export type VehicleInput = {
   ageFrom: Vehicle['ageFrom']
   summary: string
   commissionNote: string
+  consignorId: string
 }
 
 export type LeadInput = {
@@ -59,6 +61,15 @@ function activeNames(draft: DB) {
   return draft.staff.filter((person) => person.status === 'Active').map((person) => person.name)
 }
 
+/** The CEO signs in without a staff record, so reminders can also be assigned to the CEO login. */
+const CEO_NAME = USERS.find((user) => user.role === 'CEO')?.name ?? 'CEO'
+
+function taskOwners(draft: DB) {
+  return [CEO_NAME, ...activeNames(draft)]
+}
+
+const TIME = /^([01]\d|2[0-3]):[0-5]\d$/
+
 function namedRole(draft: DB, fragment: string) {
   return draft.staff.find((person) => person.status === 'Active' && person.role.toLowerCase().includes(fragment))?.name
 }
@@ -73,6 +84,13 @@ export function mutateVehicle(draft: DB, session: Session, input: VehicleInput, 
   if (input.price < 0 || input.cost < 0 || input.mileage < 0) return fail('Amounts cannot be negative.')
   if (!isIsoDate(input.acquiredOn)) return fail('Choose the acquisition date.')
   const availableOn = isIsoDate(input.availableOn) ? input.availableOn : input.acquiredOn
+  const consignorId = input.owner === 'Consignment' ? input.consignorId : ''
+  if (input.owner === 'Consignment') {
+    const consignor = draft.consignors.find((item) => item.id === consignorId)
+    if (!consignor) return fail('Choose the owner who placed this car in custody.')
+    const previous = id ? draft.vehicles.find((item) => item.id === id)?.consignorId : undefined
+    if (consignor.status !== 'Active' && previous !== consignor.id) return fail('That owner profile is inactive.')
+  }
   if (draft.vehicles.some((vehicle) => vehicle.vin.toLowerCase() === vin.toLowerCase() && vehicle.id !== id)) {
     return fail('A vehicle with this VIN already exists.')
   }
@@ -95,6 +113,7 @@ export function mutateVehicle(draft: DB, session: Session, input: VehicleInput, 
     ageFrom: input.ageFrom,
     summary: input.summary.trim(),
     commissionNote: input.commissionNote.trim(),
+    consignorId,
   }
   if (!id) {
     if (!manual.has(next.status)) return fail('Choose a workshop status. Reserved and sold come from a deal.')
@@ -144,6 +163,31 @@ export function mutateApprovePrice(draft: DB, session: Session, id: string): Mut
   if (!vehicle) return fail('Vehicle not found.')
   vehicle.priceApproved = true
   return ok(`Price approved: ${vehicle.name}`)
+}
+
+export function mutateConsignor(
+  draft: DB,
+  session: Session,
+  input: { name: string; kind: Consignor['kind']; phone: string; note: string; status: Consignor['status'] },
+  id?: string,
+): Mut {
+  if (!can(session.role, 'consignor.write')) return fail('You cannot edit vehicle owners.')
+  const name = input.name.trim()
+  if (name.length < 2) return fail('Enter the owner or business name.')
+  if (input.kind !== 'Individual' && input.kind !== 'Business') return fail('Choose individual or business.')
+  if (input.status !== 'Active' && input.status !== 'Inactive') return fail('Choose a status.')
+  if (draft.consignors.some((item) => item.name.toLowerCase() === name.toLowerCase() && item.id !== id)) {
+    return fail('An owner with this name already exists.')
+  }
+  const row = { name, kind: input.kind, phone: input.phone.trim(), note: input.note.trim(), status: input.status }
+  if (id) {
+    const existing = draft.consignors.find((item) => item.id === id)
+    if (!existing) return fail('Owner not found.')
+    Object.assign(existing, row)
+    return ok(`Vehicle owner saved: ${name}`)
+  }
+  draft.consignors.push({ ...row, id: uid('CS') })
+  return ok(`Vehicle owner added: ${name}`)
 }
 
 export function mutateLead(draft: DB, session: Session, input: LeadInput, id?: string): Mut {
@@ -246,6 +290,36 @@ export function mutatePayment(draft: DB, session: Session, dealId: string, input
   return ok(`Payment submitted for review ${ref}`)
 }
 
+/** A refund to the customer on an open reservation. A second person verifies it, then it comes off the receipts. */
+export function mutateRefund(draft: DB, session: Session, dealId: string, input: { amount: number; ref: string }): Mut {
+  if (!can(session.role, 'payment.submit')) return fail('You cannot record a refund.')
+  const deal = draft.deals.find((item) => item.id === dealId)
+  if (!deal) return fail('Deal not found.')
+  if (deal.status !== 'Reserved') return fail('Refunds can only be recorded on an open reservation.')
+  const lead = draft.leads.find((item) => item.id === deal.leadId)
+  if (session.role === 'Sales' && lead?.owner !== session.name) return fail('This deal is assigned to someone else.')
+  const ref = input.ref.trim()
+  if (!Number.isFinite(input.amount) || input.amount <= 0) return fail('Enter an amount.')
+  if (!ref) return fail('Enter a refund reference.')
+  if (draft.money.some((row) => row.ref.toLowerCase() === ref.toLowerCase())) return fail('That reference is already used.')
+  if (input.amount > deal.paid - pendingRefund(draft, deal.id)) {
+    return fail('A refund cannot exceed the verified receipts, less refunds already awaiting review.')
+  }
+  draft.money.unshift({
+    id: uid('F'),
+    type: 'Expense',
+    category: 'Customer refund',
+    amount: input.amount,
+    status: 'Pending',
+    ref,
+    dealId: deal.id,
+    createdBy: session.id,
+    reviewedBy: '',
+    date: todayISO(),
+  })
+  return ok(`Refund submitted for review ${ref}`)
+}
+
 export function mutateMoney(draft: DB, session: Session, input: { type: MoneyType; category: string; amount: number; ref: string }): Mut {
   if (!can(session.role, 'money.write')) return fail('You cannot record this transaction.')
   const ref = input.ref.trim()
@@ -282,11 +356,17 @@ export function mutateVerify(draft: DB, session: Session, id: string): Mut {
   const guard = reviewGuard(draft, session, id)
   if ('error' in guard) return fail(guard.error)
   const row = guard.row
-  if (row.dealId && row.type === 'Inflow') {
+  if (row.dealId) {
     const deal = draft.deals.find((item) => item.id === row.dealId)
-    if (deal && deal.status === 'Reserved') {
+    if (!deal || deal.status !== 'Reserved') {
+      return fail('The reservation for this entry is closed, so it cannot be posted to it. Reject the entry instead.')
+    }
+    if (row.type === 'Inflow') {
       if (deal.paid + row.amount > deal.amount) return fail('This receipt would exceed the agreed price.')
       deal.paid += row.amount
+    } else {
+      if (row.amount > deal.paid) return fail('This refund is more than the verified receipts on the reservation.')
+      deal.paid -= row.amount
     }
   }
   row.status = 'Verified'
@@ -311,7 +391,9 @@ export function mutateDeliver(draft: DB, session: Session, id: string): Mut {
   const vehicle = draft.vehicles.find((item) => item.id === deal.vehicleId)
   if (!lead || !vehicle) return fail('The deal is missing its customer or vehicle.')
   if (session.role === 'Sales' && lead.owner !== session.name) return fail('This deal is assigned to someone else.')
-  if (pendingInflow(draft, deal.id) > 0) return fail('Verify or reject receipts that are still awaiting review.')
+  if (pendingInflow(draft, deal.id) > 0 || pendingRefund(draft, deal.id) > 0) {
+    return fail('Verify or reject receipts and refunds that are still awaiting review.')
+  }
   if (deal.paid < deal.amount) return fail('Delivery is blocked while a balance is outstanding.')
   deal.status = 'Delivered'
   vehicle.status = 'Sold'
@@ -334,7 +416,10 @@ export function mutateCancelDeal(draft: DB, session: Session, id: string): Mut {
   if (deal.status !== 'Reserved') return fail('This deal is already closed.')
   const lead = draft.leads.find((item) => item.id === deal.leadId)
   if (session.role === 'Sales' && lead?.owner !== session.name) return fail('This deal is assigned to someone else.')
-  if (deal.paid > 0) return fail('Refund the verified receipts before cancelling. This demo does not post a reversal yet.')
+  if (pendingInflow(draft, deal.id) > 0 || pendingRefund(draft, deal.id) > 0) {
+    return fail('Finance has to verify or reject the receipts and refunds still awaiting review before this reservation can be cancelled.')
+  }
+  if (deal.paid > 0) return fail('Refund the verified receipts first. Use Refund on this reservation, and Finance verifies it.')
   deal.status = 'Cancelled'
   for (const invoice of draft.invoices) {
     if (invoice.dealId === deal.id && invoice.status === 'Issued') invoice.status = 'Void'
@@ -416,21 +501,61 @@ export function mutateStaff(
   if (id) {
     const person = draft.staff.find((item) => item.id === id)
     if (!person) return fail('Employee not found.')
+    // Leads and tasks point at the employee by name, so a rename carries across to everything they own.
+    const previous = person.name
+    if (previous !== name) {
+      for (const lead of draft.leads) if (lead.owner === previous) lead.owner = name
+      for (const task of draft.tasks) if (task.owner === previous) task.owner = name
+    }
     Object.assign(person, { name, role: input.role.trim(), status: input.status, target: input.target, email: input.email.trim() })
-    return ok(`Staff updated: ${name}`)
+    return ok(previous !== name ? `Staff renamed: ${previous} is now ${name}` : `Staff updated: ${name}`)
   }
   draft.staff.unshift({ id: uid('S'), name, role: input.role.trim(), status: input.status, target: input.target, email: input.email.trim() })
   return ok(`Staff added: ${name}`)
 }
 
-export function mutateTask(draft: DB, session: Session, input: { title: string; owner: string; due: string }): Mut {
+export type TaskInput = { title: string; owner: string; due: string; time?: string; contact?: string }
+
+export function mutateTask(draft: DB, session: Session, input: TaskInput): Mut {
   if (!can(session.role, 'task.write')) return fail('You cannot assign tasks.')
   const title = input.title.trim()
   if (!title) return fail('Describe the task.')
-  if (!activeNames(draft).includes(input.owner)) return fail('Assign the task to an active employee.')
+  if (!taskOwners(draft).includes(input.owner)) return fail('Assign the task to an active employee.')
   if (!isIsoDate(input.due)) return fail('Choose a due date.')
-  draft.tasks.unshift({ id: uid('T'), title, owner: input.owner, due: input.due, status: 'Open' })
-  return ok(`Task assigned: ${title}`)
+  const time = input.time?.trim() ?? ''
+  if (time && !TIME.test(time)) return fail('Enter the time as HH:MM.')
+  const contact = input.contact?.trim() ?? ''
+  draft.tasks.unshift({
+    id: uid('T'),
+    title,
+    owner: input.owner,
+    due: input.due,
+    status: 'Open',
+    ...(time ? { time, alerted: false } : {}),
+    ...(contact ? { contact } : {}),
+  })
+  return ok(time ? `Reminder scheduled: ${title} at ${time} on ${input.due}` : `Task assigned: ${title}`)
+}
+
+/** Move a task or reminder to a new date and time. The alert fires again at the new time. */
+export function mutateRescheduleTask(draft: DB, session: Session, id: string, due: string, time: string): Mut {
+  if (!can(session.role, 'task.write')) return fail('You cannot update tasks.')
+  const task = draft.tasks.find((item) => item.id === id)
+  if (!task) return fail('Task not found.')
+  if (session.role !== 'CEO' && task.owner !== session.name) return fail('You can only update your own tasks.')
+  if (!isIsoDate(due)) return fail('Choose a date.')
+  const clean = time.trim()
+  if (clean && !TIME.test(clean)) return fail('Enter the time as HH:MM.')
+  task.due = due
+  if (clean) {
+    task.time = clean
+    task.alerted = false
+  } else {
+    delete task.time
+    delete task.alerted
+  }
+  task.status = 'Open'
+  return ok(clean ? `Reminder moved: ${task.title} to ${due} ${clean}` : `Task moved: ${task.title} to ${due}`)
 }
 
 export function mutateToggleTask(draft: DB, session: Session, id: string): Mut {
@@ -579,6 +704,97 @@ function upsert<T extends { id: string }>(list: T[], row: T, id: string | undefi
   }
   list.unshift(row)
   return ok(audit)
+}
+
+export function mutateInstagramAddon(draft: DB, session: Session, enabled: boolean, handle: string): Mut {
+  if (!can(session.role, 'settings.write')) return fail('Only the CEO can change add-ons.')
+  const clean = handle.trim().replace(/^@+/, '')
+  if (clean && !/^[A-Za-z0-9._]{1,30}$/.test(clean)) return fail('Enter a valid Instagram handle.')
+  draft.settings.addons = { instagram: enabled, instagramHandle: clean }
+  return ok(enabled ? 'Instagram publishing add-on switched on' : 'Instagram publishing add-on switched off')
+}
+
+function postGuard(draft: DB, vehicleId: string) {
+  const vehicle = draft.vehicles.find((item) => item.id === vehicleId)
+  if (!vehicle) return { error: 'Vehicle not found.' }
+  if (!(vehicle.published && vehicle.status === 'Available')) {
+    return { error: 'Only a car listed on the public catalogue can go to Instagram. Publish it from Inventory first.' }
+  }
+  return { vehicle }
+}
+
+export function mutatePostDraft(draft: DB, session: Session, input: { vehicleId: string; caption: string }, id?: string): Mut {
+  if (!draft.settings.addons.instagram) return fail('Switch on the Instagram add-on in Settings first.')
+  if (!can(session.role, 'social.draft')) return fail('You cannot prepare Instagram posts.')
+  const caption = input.caption.trim()
+  if (!caption) return fail('Write a caption.')
+  if (caption.length > 2200) return fail('Instagram captions are limited to 2,200 characters.')
+  if ((caption.match(/#[^\s#]+/g) ?? []).length > 30) return fail('Instagram allows at most 30 hashtags.')
+  if (id) {
+    const post = draft.posts.find((item) => item.id === id)
+    if (!post) return fail('Post not found.')
+    if (post.status !== 'Draft' && post.status !== 'Approved') return fail('This post is closed.')
+    post.caption = caption
+    if (post.status === 'Approved') {
+      post.status = 'Draft'
+      post.approvedBy = ''
+    }
+    return ok(`Instagram draft updated: ${post.id}`)
+  }
+  const guard = postGuard(draft, input.vehicleId)
+  if ('error' in guard) return fail(guard.error ?? 'Vehicle not found.')
+  if (draft.posts.some((post) => post.vehicleId === input.vehicleId && (post.status === 'Draft' || post.status === 'Approved'))) {
+    return fail('This car already has an Instagram post in progress.')
+  }
+  draft.posts.unshift({
+    id: uid('IG'),
+    vehicleId: input.vehicleId,
+    caption,
+    status: session.role === 'CEO' ? 'Approved' : 'Draft',
+    createdBy: session.id,
+    createdOn: todayISO(),
+    approvedBy: session.role === 'CEO' ? session.id : '',
+    postedOn: '',
+    link: '',
+  })
+  return ok(`Instagram post prepared: ${guard.vehicle.name}`)
+}
+
+export function mutatePostApprove(draft: DB, session: Session, id: string): Mut {
+  if (!can(session.role, 'social.approve')) return fail('Only the CEO can approve Instagram posts.')
+  const post = draft.posts.find((item) => item.id === id)
+  if (!post) return fail('Post not found.')
+  if (post.status !== 'Draft') return fail('Only a draft can be approved.')
+  const guard = postGuard(draft, post.vehicleId)
+  if ('error' in guard) return fail(guard.error ?? 'Vehicle not found.')
+  if (!guard.vehicle.image) return fail('Add a photo of the car before approving. Instagram needs an image.')
+  post.status = 'Approved'
+  post.approvedBy = session.id
+  return ok(`Instagram post approved: ${guard.vehicle.name}`)
+}
+
+export function mutatePostPosted(draft: DB, session: Session, id: string, link: string): Mut {
+  if (!can(session.role, 'social.draft')) return fail('You cannot update Instagram posts.')
+  const post = draft.posts.find((item) => item.id === id)
+  if (!post) return fail('Post not found.')
+  if (post.status !== 'Approved') return fail('The CEO has to approve the post first.')
+  const guard = postGuard(draft, post.vehicleId)
+  if ('error' in guard) return fail(guard.error ?? 'Vehicle not found.')
+  const clean = link.trim()
+  if (clean && !/^https:\/\/(www\.)?instagram\.com\//.test(clean)) return fail('Paste the instagram.com link of the post, or leave it blank.')
+  post.status = 'Posted'
+  post.postedOn = todayISO()
+  post.link = clean
+  return ok(`Instagram post recorded as published: ${guard.vehicle.name}`)
+}
+
+export function mutatePostWithdraw(draft: DB, session: Session, id: string): Mut {
+  if (!can(session.role, 'social.draft')) return fail('You cannot update Instagram posts.')
+  const post = draft.posts.find((item) => item.id === id)
+  if (!post) return fail('Post not found.')
+  if (post.status === 'Withdrawn') return fail('This post is already withdrawn.')
+  post.status = 'Withdrawn'
+  return ok(`Instagram post withdrawn: ${post.id}`)
 }
 
 export function mutateSettings(draft: DB, session: Session, business: string, threshold: number): Mut {

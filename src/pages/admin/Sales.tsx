@@ -4,7 +4,7 @@ import { BarList, Lens, LensGrid } from '../../components/Insight.tsx'
 import { Badge, DataTable, Field, Modal, PageHead, saved } from '../../components/ui.tsx'
 import { can } from '../../lib/access.ts'
 import { hay, koboFromNaira, money, moneyCompact, nairaFromKobo } from '../../lib/format.ts'
-import { balanceDue, leadName, pendingInflow, vehicleName, visibleDeals, visibleLeads } from '../../lib/selectors.ts'
+import { balanceDue, leadName, pendingInflow, pendingRefund, vehicleName, visibleDeals, visibleLeads } from '../../lib/selectors.ts'
 import { useApp } from '../../store.tsx'
 
 export function SalesPage() {
@@ -14,7 +14,7 @@ export function SalesPage() {
   const focus = db.deals.find((deal) => deal.id === params.get('deal'))
   const [query, setQuery] = useState(focus?.id ?? '')
   const [filter, setFilter] = useState(focus?.status ?? 'All')
-  const [mode, setMode] = useState<null | 'deal' | { payment: string } | { revise: string }>(null)
+  const [mode, setMode] = useState<null | 'deal' | { payment: string } | { revise: string } | { refund: string }>(null)
   if (!session) return null
   const deals = visibleDeals(db, session).filter((deal) => (filter === 'All' || deal.status === filter) && hay(deal, query))
   const leads = visibleLeads(db, session).filter((lead) => lead.stage !== 'Won' && lead.stage !== 'Lost')
@@ -122,6 +122,11 @@ export function SalesPage() {
                     Payment
                   </button>
                 )}
+                {can(session.role, 'payment.submit') && deal.paid > 0 && (
+                  <button className="btn small ghost" type="button" onClick={() => setMode({ refund: deal.id })}>
+                    Refund
+                  </button>
+                )}
                 {can(session.role, 'deal.create') && (
                   <button className="btn small ghost" type="button" onClick={() => setMode({ revise: deal.id })}>
                     Revise
@@ -146,7 +151,7 @@ export function SalesPage() {
                     className="btn small danger"
                     type="button"
                     onClick={() =>
-                      askConfirm('Cancel reservation', 'The vehicle returns to available stock. An issued invoice for this reservation is voided. Verified receipts have to be cleared first.', () => {
+                      askConfirm('Cancel reservation', 'The vehicle returns to available stock and an issued invoice for this reservation is voided. Any money received has to be refunded first, and nothing can still be awaiting review.', () => {
                         const error = app.cancelDeal(deal.id)
                         saved(error, notify, 'Reservation cancelled')
                       })
@@ -213,6 +218,41 @@ export function SalesPage() {
           onSave={(amount, ref) => act(app.submitPayment(mode.payment, { amount: koboFromNaira(amount), ref }), 'Payment sent for review')}
         />
       )}
+      {mode && mode !== 'deal' && 'refund' in mode && (() => {
+        const deal = db.deals.find((item) => item.id === mode.refund)
+        if (!deal) return null
+        const room = deal.paid - pendingRefund(db, deal.id)
+        return (
+          <Modal title="Record refund to customer" onClose={() => setMode(null)}>
+            <p className="muted">
+              Verified receipts {money(deal.paid)}. Up to {money(room)} can be refunded. Finance verifies the refund before it comes off the
+              reservation.
+            </p>
+            <form
+              onSubmit={(event: FormEvent<HTMLFormElement>) => {
+                event.preventDefault()
+                const data = new FormData(event.currentTarget)
+                act(
+                  app.submitRefund(deal.id, { amount: koboFromNaira(Number(data.get('amount'))), ref: String(data.get('ref') ?? '') }),
+                  'Refund sent for review',
+                )
+              }}
+            >
+              <div className="form-grid">
+                <Field label="Amount (₦)">
+                  <input name="amount" type="number" min={1} max={nairaFromKobo(room)} required defaultValue={nairaFromKobo(room)} />
+                </Field>
+                <Field label="Refund reference">
+                  <input name="ref" required placeholder="Bank transfer reference" />
+                </Field>
+              </div>
+              <button className="btn primary" type="submit">
+                Submit for review
+              </button>
+            </form>
+          </Modal>
+        )
+      })()}
       {mode && mode !== 'deal' && 'revise' in mode && (
         <Modal title="Revise agreed price" onClose={() => setMode(null)}>
           <form

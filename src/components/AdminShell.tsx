@@ -1,12 +1,14 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { Suspense, useEffect, useState, type ReactNode } from 'react'
 import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { BrandMark, BRAND_NAME } from './BrandMark.tsx'
+import { ReminderAlerts } from './Reminders.tsx'
 import { canSee, navigation, PAGE_LABEL } from '../lib/access.ts'
 import type { PageId } from '../lib/types.ts'
 
-const ANALYTICAL = new Set<PageId>(['overview', 'inventory', 'crm', 'sales', 'invoices', 'finance', 'people', 'reports', 'agent', 'automations'])
 import { visibleTasks } from '../lib/selectors.ts'
 import { useApp } from '../store.tsx'
+
+const ANALYTICAL = new Set<PageId>(['overview', 'inventory', 'crm', 'sales', 'invoices', 'finance', 'people', 'reports', 'agent', 'automations'])
 
 export function RequireAuth() {
   const { session } = useApp()
@@ -16,8 +18,20 @@ export function RequireAuth() {
 }
 
 export function Gate({ page, children }: { page: PageId; children: ReactNode }) {
-  const { session } = useApp()
-  if (!session || !canSee(session.role, page)) {
+  const { session, db } = useApp()
+  const addonOff = page === 'social' && !db.settings.addons.instagram
+  if (!session || !canSee(session.role, page) || addonOff) {
+    if (addonOff && session) {
+      return (
+        <section className="card denied">
+          <h1>The Instagram add-on is off</h1>
+          <p>The CEO can switch it on in Settings, under Add-ons.</p>
+          <Link className="btn primary" to={canSee(session.role, 'settings') ? '/app/settings' : '/app/overview'}>
+            {canSee(session.role, 'settings') ? 'Open settings' : 'Back to overview'}
+          </Link>
+        </section>
+      )
+    }
     return (
       <section className="card denied">
         <h1>This workspace is outside your role</h1>
@@ -45,7 +59,7 @@ export function AdminShell() {
   }, [label])
 
   if (!session) return <Navigate to="/login" replace />
-  const groups = navigation(session.role)
+  const groups = navigation(session.role, db.settings.addons)
   const openTasks = visibleTasks(db, session).filter((task) => task.status === 'Open').length
 
   return (
@@ -113,8 +127,11 @@ export function AdminShell() {
           </div>
         </header>
         <div className={ANALYTICAL.has(page) ? 'content desk-content' : 'content'} id="main">
-          <Outlet />
+          <Suspense fallback={<p className="muted" role="status">Loading…</p>}>
+            <Outlet />
+          </Suspense>
         </div>
+        <ReminderAlerts />
       </div>
     </div>
   )
