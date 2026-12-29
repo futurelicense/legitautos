@@ -38,6 +38,7 @@ import {
   type VehicleInput,
 } from './lib/mutations.ts'
 import { isPublic } from './lib/selectors.ts'
+import { SUMMARY_REWRITES } from './lib/rewrites.ts'
 import { createSeed, USERS } from './lib/seed.ts'
 import type { Consignor, DB, MoneyType, RecordBucket, Session } from './lib/types.ts'
 
@@ -74,6 +75,10 @@ function parseDb(raw: string | null): DB | null {
         if (!Array.isArray(next.posts)) next.posts = []
         if (!next.settings.addons) next.settings.addons = { instagram: false, instagramHandle: '' }
         if (next.settings?.business === 'Legit Luxury Naija Cars') next.settings.business = 'Legit Luxury NaijaCars'
+        for (const vehicle of next.vehicles) {
+          const rewrite = SUMMARY_REWRITES[vehicle.id]
+          if (rewrite && vehicle.summary === rewrite.from) vehicle.summary = rewrite.to
+        }
         next.version = 6
         return next
       }
