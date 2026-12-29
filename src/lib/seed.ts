@@ -8,10 +8,6 @@ export const USERS: DemoUser[] = [
   { id: 'U-NGO', name: 'Ngozi', email: 'ngozi@legit.auto', password: 'legit-demo', role: 'Finance', staffId: 'S-NGO' },
 ]
 
-export function personName(id: string) {
-  return USERS.find((user) => user.id === id)?.name ?? 'Staff'
-}
-
 export function createSeed(): DB {
   const today = todayISO()
   return {

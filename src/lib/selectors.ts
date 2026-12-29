@@ -1,4 +1,5 @@
 import { lagosNow, stockAge, todayISO } from './format.ts'
+import { USERS } from './seed.ts'
 import type { DB, Deal, Lead, Session, Task, Vehicle } from './types.ts'
 
 export function isPublic(vehicle: Vehicle) {
@@ -7,6 +8,14 @@ export function isPublic(vehicle: Vehicle) {
 
 export function publicVehicles(db: DB) {
   return db.vehicles.filter(isPublic)
+}
+
+/** A sign-in's display name, following the linked staff record so renames show everywhere. */
+export function userName(db: DB, userId: string) {
+  const user = USERS.find((item) => item.id === userId)
+  if (!user) return 'Staff'
+  const staff = user.staffId ? db.staff.find((person) => person.id === user.staffId) : undefined
+  return staff?.name ?? user.name
 }
 
 export function ownerLabel(db: DB, vehicle: Vehicle) {

@@ -4,8 +4,7 @@ import { VehicleMedia } from '../../components/CarArt.tsx'
 import { Badge, DataTable, Field, Modal, PageHead, saved } from '../../components/ui.tsx'
 import { can } from '../../lib/access.ts'
 import { prettyDate } from '../../lib/format.ts'
-import { isPublic, vehicleName } from '../../lib/selectors.ts'
-import { personName } from '../../lib/seed.ts'
+import { isPublic, userName, vehicleName } from '../../lib/selectors.ts'
 import { draftCaption } from '../../lib/social.ts'
 import type { SocialPost } from '../../lib/types.ts'
 import { useApp } from '../../store.tsx'
@@ -81,8 +80,8 @@ export function SocialPage() {
               {vehicleName(db, post.vehicleId)}
               {open && !stillListed && <small className="muted"> · no longer on the public list</small>}
             </span>,
-            `${prettyDate(post.createdOn)} · ${personName(post.createdBy)}`,
-            post.approvedBy ? personName(post.approvedBy) : '—',
+            `${prettyDate(post.createdOn)} · ${userName(db, post.createdBy)}`,
+            post.approvedBy ? userName(db, post.approvedBy) : '—',
             post.status === 'Posted' && post.link ? (
               <a key="status" href={post.link} target="_blank" rel="noreferrer">
                 <Badge value="Posted" />
