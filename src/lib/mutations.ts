@@ -819,9 +819,15 @@ export function captureInquiry(draft: DB, input: { name: string; contact: string
   const key = contactKey(contact)
   let lead = draft.leads.find((item) => contactKey(item.contact) === key)
   if (lead) {
-    lead.note = `${lead.note}\n${kind}: ${note}`.trim().slice(-2000)
-    lead.due = todayISO()
-    if (vehicleId) lead.vehicleId = vehicleId
+    const current = lead
+    // A lead with an open reservation, or a closed one, keeps its car. The enquiry is added as a note naming the car asked about.
+    const reserved = draft.deals.some((deal) => deal.leadId === current.id && deal.status === 'Reserved')
+    const closed = current.stage === 'Won' || current.stage === 'Lost'
+    const switching = Boolean(vehicleId) && vehicleId !== current.vehicleId
+    const asked = switching ? ` (asked about ${draft.vehicles.find((vehicle) => vehicle.id === vehicleId)?.name ?? 'another car'})` : ''
+    current.note = `${current.note}\n${kind}${asked}: ${note}`.trim().slice(-2000)
+    current.due = todayISO()
+    if (switching && !reserved && !closed) current.vehicleId = vehicleId
   } else {
     lead = {
       id: uid('L'),

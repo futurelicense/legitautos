@@ -32,11 +32,15 @@ export function ReminderAlerts() {
       chime()
       if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
         for (const task of due) {
-          new Notification(`Reminder · ${task.time ? clockLabel(task.time) : ''}`, {
-            body: [task.title, task.contact].filter(Boolean).join('\n'),
-            tag: task.id,
-            requireInteraction: true,
-          })
+          try {
+            new Notification(`Reminder · ${task.time ? clockLabel(task.time) : ''}`, {
+              body: [task.title, task.contact].filter(Boolean).join('\n'),
+              tag: task.id,
+              requireInteraction: true,
+            })
+          } catch {
+            // Android Chrome only allows notifications from a service worker. The in-app alert and chime still run.
+          }
         }
       }
     }

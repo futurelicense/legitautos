@@ -50,6 +50,18 @@ const AUDIT_LIMIT = 2000
 type Toast = { id: string; text: string; tone: 'ok' | 'error' }
 type ConfirmState = { title: string; body: string; onYes: () => void }
 
+const STORAGE_FULL = 'This browser has run out of space for the workspace, so the change was not saved. Nothing was lost. Ask the CEO to export reports, then reset the sample data in Settings.'
+
+/** Write to localStorage. Returns false instead of throwing when the browser refuses (storage full or blocked). */
+function persist(key: string, value: unknown) {
+  try {
+    localStorage.setItem(key, JSON.stringify(value))
+    return true
+  } catch {
+    return false
+  }
+}
+
 /** Parse and migrate a stored workspace. Returns null when there is nothing usable. */
 function parseDb(raw: string | null): DB | null {
   try {
@@ -76,7 +88,7 @@ function loadDb(): DB {
   const stored = parseDb(localStorage.getItem(DB_KEY))
   if (stored) return stored
   const fresh = createSeed()
-  localStorage.setItem(DB_KEY, JSON.stringify(fresh))
+  persist(DB_KEY, fresh)
   return fresh
 }
 
@@ -130,7 +142,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
   )
 
   useEffect(() => {
-    sessionStorage.setItem(COMPARE_KEY, JSON.stringify(compare))
+    try {
+      sessionStorage.setItem(COMPARE_KEY, JSON.stringify(compare))
+    } catch {
+      /* compare still works for this visit */
+    }
   }, [compare])
 
   useEffect(() => {
@@ -145,7 +161,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (staff && staff.status === 'Active') {
       if (staff.name !== session.name) {
         const renamed = { ...session, name: staff.name }
-        localStorage.setItem(SESSION_KEY, JSON.stringify(renamed))
+        persist(SESSION_KEY, renamed)
         setSession(renamed)
       }
       return
@@ -206,8 +222,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       actor: actor.name,
     })
     next.audit = next.audit.slice(0, AUDIT_LIMIT)
+    if (!persist(DB_KEY, next)) return STORAGE_FULL
     dbRef.current = next
-    localStorage.setItem(DB_KEY, JSON.stringify(next))
     setDb(next)
     return null
   }
@@ -220,7 +236,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       if (!staff || staff.status !== 'Active') return 'This account is deactivated.'
     }
     const next = sessionFor(user, dbRef.current)
-    localStorage.setItem(SESSION_KEY, JSON.stringify(next))
+    if (!persist(SESSION_KEY, next)) return STORAGE_FULL
     setSession(next)
     return null
   }
@@ -305,8 +321,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (ids.length === 0) return
     const next = structuredClone(latest())
     for (const task of next.tasks) if (ids.includes(task.id)) task.alerted = true
+    // Even if the flag cannot be saved, keep it in memory so the alert does not repeat every check.
+    persist(DB_KEY, next)
     dbRef.current = next
-    localStorage.setItem(DB_KEY, JSON.stringify(next))
     setDb(next)
   }
   function saveConsignor(input: Omit<Consignor, 'id'>, id?: string) {
@@ -354,8 +371,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       actor: sessionRef.current?.name ?? 'Marketplace',
     })
     next.audit = next.audit.slice(0, AUDIT_LIMIT)
+    if (!persist(DB_KEY, next)) return 'We could not save your enquiry on this device. Please call or message the dealership directly.'
     dbRef.current = next
-    localStorage.setItem(DB_KEY, JSON.stringify(next))
     setDb(next)
     return null
   }
@@ -382,8 +399,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       action: 'Demo data reset',
       actor: actor.name,
     })
+    if (!persist(DB_KEY, next)) return 'This browser would not save the sample workspace. Clear site data for this page and try again.'
     dbRef.current = next
-    localStorage.setItem(DB_KEY, JSON.stringify(next))
     setDb(next)
     return null
   }
