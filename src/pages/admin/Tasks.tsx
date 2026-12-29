@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { Badge, ContactLink, DataTable, Field, Modal, PageHead, saved } from '../../components/ui.tsx'
+import { downloadReminder } from '../../lib/calendar.ts'
 import { clockLabel, hay, lagosNow, prettyDate, todayISO } from '../../lib/format.ts'
 import { taskLabel, visibleTasks } from '../../lib/selectors.ts'
 import { USERS } from '../../lib/seed.ts'
@@ -97,6 +98,16 @@ export function TasksPage() {
                     Reschedule
                   </button>
                 )}
+                {task.status === 'Open' && task.time && (
+                  <button
+                    className="btn small ghost"
+                    type="button"
+                    title="Adds this reminder to your phone or computer calendar, which alarms even when the browser is closed"
+                    onClick={() => downloadReminder(task, db.settings.business)}
+                  >
+                    Add to calendar
+                  </button>
+                )}
               </div>
             ) : (
               '—'
@@ -145,7 +156,9 @@ export function TasksPage() {
               </Field>
             </div>
             <p className="muted">
-              The alert goes to the person assigned while they have the workspace open in a browser. Check am or pm before you save.
+              The alert goes to the person assigned while they have the workspace open in a browser. On a phone, or for early-morning
+              reminders, use Add to calendar on the reminder so the phone's own calendar rings even when the browser is closed. Check am
+              or pm before you save.
             </p>
             <button className="btn primary" type="submit">
               Save
@@ -190,7 +203,7 @@ function AlertPermission() {
     <p className="notice">
       {state === 'denied'
         ? 'Desktop alerts are blocked in this browser. Reminders still appear inside the workspace with a sound.'
-        : 'Allow desktop alerts so a reminder reaches you even when this tab is in the background.'}{' '}
+        : 'Allow desktop alerts so a reminder reaches you even when this tab is in the background. On a phone, use Add to calendar on each reminder.'}{' '}
       {state === 'default' && (
         <button className="btn small" type="button" onClick={() => void Notification.requestPermission().then(setState)}>
           Allow alerts

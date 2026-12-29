@@ -1,6 +1,7 @@
 import { Suspense, useEffect, useState, type ReactNode } from 'react'
 import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { BrandMark, BRAND_NAME } from './BrandMark.tsx'
+import { PageBoundary } from './PageBoundary.tsx'
 import { ReminderAlerts } from './Reminders.tsx'
 import { canSee, navigation, PAGE_LABEL } from '../lib/access.ts'
 import type { PageId } from '../lib/types.ts'
@@ -127,9 +128,11 @@ export function AdminShell() {
           </div>
         </header>
         <div className={ANALYTICAL.has(page) ? 'content desk-content' : 'content'} id="main">
-          <Suspense fallback={<p className="muted" role="status">Loading…</p>}>
-            <Outlet />
-          </Suspense>
+          <PageBoundary key={location.pathname}>
+            <Suspense fallback={<p className="muted" role="status">Loading…</p>}>
+              <Outlet />
+            </Suspense>
+          </PageBoundary>
         </div>
         <ReminderAlerts />
       </div>
