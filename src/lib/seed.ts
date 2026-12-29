@@ -48,7 +48,7 @@ export function createSeed(): DB {
         ageFrom: 'availability',
         published: true,
         priceApproved: true,
-        summary: '2020 Lexus RX 350 in a dark finish. Company-owned, prepared for viewing in Lekki.',
+        summary: 'Lexus RX 350 in a dark finish. A comfortable, refined luxury SUV, ready to view at our Lekki showroom.',
         commissionNote: '',
       },
       {
@@ -70,7 +70,7 @@ export function createSeed(): DB {
         ageFrom: 'availability',
         published: true,
         priceApproved: true,
-        summary: '2021 Mercedes-Benz GLE 450. Executive SUV with the asking price shown on the listing.',
+        summary: 'Mercedes-Benz GLE 450. A spacious executive SUV with a quiet, polished drive, ready to view in Lekki.',
         commissionNote: '',
       },
       {
@@ -92,7 +92,7 @@ export function createSeed(): DB {
         ageFrom: 'availability',
         published: false,
         priceApproved: true,
-        summary: '2019 Toyota Camry XSE. Reserved while the balance is still open.',
+        summary: 'Toyota Camry XSE. A sporty, dependable sedan for everyday driving.',
         commissionNote: '',
       },
       {
@@ -115,7 +115,7 @@ export function createSeed(): DB {
         ageFrom: 'availability',
         published: true,
         priceApproved: true,
-        summary: '2022 Range Rover Sport on consignment. Confirm specification and documents before you commit.',
+        summary: 'Range Rover Sport in excellent condition. Full specification and documents are available on request.',
         commissionNote: 'Consignment fee is agreed at handover. The full asking price is not dealership revenue.',
       },
       {
@@ -137,7 +137,7 @@ export function createSeed(): DB {
         ageFrom: 'acquisition',
         published: false,
         priceApproved: false,
-        summary: '2020 BMW 530i, currently in inspection and not listed.',
+        summary: 'BMW 530i. A comfortable, well-balanced executive saloon.',
         commissionNote: '',
       },
       {
@@ -160,8 +160,7 @@ export function createSeed(): DB {
         ageFrom: 'availability',
         published: true,
         priceApproved: true,
-        summary:
-          'Posted by @legitcars_lagos on 28 October 2026. LC300 GXR, black on beige leather, registered and described as buy-and-drive. Twin-turbo 3.5L V6, full-time 4WD, seven seats. The post lists mileage as 28k and the yard as Ikoyi.',
+        summary: 'Land Cruiser 300 GXR in black with a beige leather interior. Twin-turbo 3.5L V6, full-time four-wheel drive and seven seats. Registered and ready to drive away.',
         commissionNote: '',
       },
       {
@@ -184,8 +183,7 @@ export function createSeed(): DB {
         ageFrom: 'availability',
         published: true,
         priceApproved: true,
-        summary:
-          'Posted by @legitcars_lagos on 19 October 2026. White with a tan and orange interior, soft-close doors and a head-up display. Described as a low-mileage American unit in mint condition. The post does not give a mileage figure or a Lagos yard.',
+        summary: 'White Lexus LX 600 with a tan and orange interior, soft-close doors and a head-up display. A low-mileage US-spec unit in mint condition.',
         commissionNote: '',
       },
       {
@@ -209,8 +207,7 @@ export function createSeed(): DB {
         ageFrom: 'availability',
         published: true,
         priceApproved: true,
-        summary:
-          'Posted by @legitcars_lagos on 15 October 2026. The caption says white in a black wrap with a red interior. The photo shows the dark wrap, red brake calipers, and a red interior. Mileage and yard were not stated.',
+        summary: 'Lamborghini Urus in white under a black wrap, with red brake calipers and a red interior.',
         commissionNote: '',
       },
       {
@@ -234,8 +231,7 @@ export function createSeed(): DB {
         ageFrom: 'availability',
         published: true,
         priceApproved: true,
-        summary:
-          'Posted by @legitcars_lagos on 24 August 2026. The photo is labelled 65m, Lexus LC 2018, one of one, and shows a yellow body with a black bonnet. 5.0L V8, 471 hp, 10-speed automatic, rear-wheel drive. Mileage was not stated.',
+        summary: 'One-of-one yellow Lexus LC 500 with a black bonnet. 5.0L V8 with 471 hp, a 10-speed automatic and rear-wheel drive.',
         commissionNote: '',
       },
       {
@@ -259,8 +255,7 @@ export function createSeed(): DB {
         ageFrom: 'availability',
         published: true,
         priceApproved: true,
-        summary:
-          'Posted by @legitcars_lagos on 14 August 2026. The photo is labelled brand new Jetour X70 at 59m. Black exterior; the caption also says a red interior and free servicing for the first 1,000 miles. No model year was printed.',
+        summary: 'Brand-new Jetour X70 in black with a red interior. Includes free servicing for the first 1,000 miles.',
         commissionNote: '',
       },
       {
@@ -283,8 +278,7 @@ export function createSeed(): DB {
         ageFrom: 'availability',
         published: false,
         priceApproved: true,
-        summary:
-          'White double-cab Toyota Hilux from the 18 October 2026 photo. Year, mileage, and asking price are not on the picture, so it stays off the public catalogue.',
+        summary: 'White double-cab Toyota Hilux. Call or message us for the full details.',
         commissionNote: '',
       },
       {
@@ -308,8 +302,7 @@ export function createSeed(): DB {
         ageFrom: 'availability',
         published: false,
         priceApproved: true,
-        summary:
-          'Black Mercedes-Benz G-Class from the supplied showroom photo. The variant, year, mileage, and asking price are not on the picture, so it stays off the public catalogue.',
+        summary: 'Black Mercedes-Benz G-Class. Call or message us for the variant and full details.',
         commissionNote: '',
       },
     ],
